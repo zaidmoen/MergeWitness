@@ -3,8 +3,9 @@
 **Git merges code. MergeWitness verifies behavior.**
 
 MergeWitness is an early-stage project for reproducible behavioral merge evidence.
-The current CLI inspects Git history and emits a **structural-only** report. It
-does not create a merge, run branch code, or classify behavioral conflicts.
+The CLI inspects Git history and emits a **structural-only** report. A separate
+built-in demo detects one deterministic conflict in a synthetic model; it is
+not connected to branch analysis and never executes arbitrary branch code.
 
 ## Try it
 
@@ -24,9 +25,23 @@ A shared path is a review cue, not a conflict. Disjoint paths are not evidence o
 safety. Paths are compared without rename detection; non-UTF-8 paths are refused
 rather than silently altered. Nothing checks out or updates the target repo.
 
+## Replay a synthetic conflict
+
 ```sh
+cargo run --locked -- demo --witness dispatch.witness
+cargo run --locked -- replay dispatch.witness
 cargo test --locked
 ```
+
+The left variant retries a timed-out warehouse dispatch; the right variant uses
+attempt-scoped deduplication. The fixture accepts the initial dispatch but loses
+its reply. Both standalone variants and BASE dispatch once; combining the two
+changes dispatches twice and violates the invariant. The evidence contains the
+events and observations for all four variants, with no real warehouse data.
+
+`replay` returns 0 for an exact conflict reproduction, 2 for a mismatch and
+1 for unreadable or unsupported evidence. This establishes a failure for one
+built-in model and trace only, not a Git merge or proof about real branches.
 
 See the [engineering backlog](docs/engineering-backlog.md) and
 [execution boundary](docs/execution-boundary.md).
