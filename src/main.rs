@@ -1,3 +1,5 @@
+mod demo;
+
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use std::{
@@ -9,7 +11,7 @@ use std::{
 #[derive(Parser)]
 #[command(
     version,
-    about = "Inspect a candidate Git merge without executing branch code"
+    about = "Inspect Git history and replay synthetic merge evidence"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -29,6 +31,13 @@ enum Operation {
         #[arg(long)]
         right: String,
     },
+    /// Run the built-in warehouse fixture; do not execute arbitrary branch code.
+    Demo {
+        #[arg(long)]
+        witness: Option<PathBuf>,
+    },
+    /// Check a built-in fixture witness against a deterministic rerun.
+    Replay { witness: PathBuf },
 }
 
 #[derive(Serialize)]
@@ -164,19 +173,51 @@ fn analyze(repo: &Path, base: Option<&str>, left: &str, right: &str) -> Result<R
     })
 }
 
+fn run(command: Operation) -> Result<(String, ExitCode)> {
+    let result = match command {
+        Operation::Analyze {
+            repo,
+            base,
+            left,
+            right,
+        } => serde_json::to_string_pretty(&analyze(&repo, base.as_deref(), &left, &right)?),
+        Operation::Demo { witness } => {
+            let witness_data = demo::demo();
+            let body = serde_json::to_string_pretty(&witness_data).map_err(|e| e.to_string())?;
+            if let Some(path) = witness {
+                use std::io::Write;
+                let mut file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&path)
+                    .map_err(|e| format!("create {}: {e}", path.display()))?;
+                file.write_all(body.as_bytes())
+                    .map_err(|e| format!("write witness: {e}"))?;
+            }
+            Ok(body)
+        }
+        Operation::Replay { witness } => {
+            let reproduced = demo::read_and_replay(&witness)?;
+            return Ok((
+                serde_json::json!({"reproduced": reproduced}).to_string(),
+                if reproduced {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::from(2)
+                },
+            ));
+        }
+    };
+    result
+        .map(|body| (body, ExitCode::SUCCESS))
+        .map_err(|e| e.to_string())
+}
+
 fn main() -> ExitCode {
-    let Operation::Analyze {
-        repo,
-        base,
-        left,
-        right,
-    } = Cli::parse().command;
-    match analyze(&repo, base.as_deref(), &left, &right)
-        .and_then(|report| serde_json::to_string_pretty(&report).map_err(|e| e.to_string()))
-    {
-        Ok(report) => {
+    match run(Cli::parse().command) {
+        Ok((report, code)) => {
             println!("{report}");
-            ExitCode::SUCCESS
+            code
         }
         Err(e) => {
             eprintln!("mergewitness: {e}");
