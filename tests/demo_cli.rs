@@ -96,3 +96,67 @@ fn replay_rejects_an_oversized_witness() {
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("larger than 64 KiB"));
 }
+
+#[test]
+fn git_demo_replays_a_clean_merge_with_four_exact_commits() {
+    let case = Case::new();
+    let demo = case.run(&["demo", "--git", "--witness", "git.witness"]);
+    assert!(demo.status.success(), "{demo:?}");
+    let mut evidence: Value = serde_json::from_slice(&demo.stdout).unwrap();
+    assert_eq!(evidence["source"], "built_in_git_fixture");
+    assert_eq!(evidence["schema_version"], 2);
+    assert_eq!(evidence["git"]["merge_status"], "clean");
+    assert_eq!(evidence["git"]["left_changed"], json!(["retry.txt"]));
+    assert_eq!(
+        evidence["git"]["right_changed"],
+        json!(["key-per-attempt.txt"])
+    );
+    let ids: std::collections::BTreeSet<_> = ["base", "left", "right", "merged"]
+        .map(|side| evidence["git"][side].as_str().unwrap())
+        .into_iter()
+        .collect();
+    assert_eq!(ids.len(), 4);
+    assert!(ids
+        .iter()
+        .all(|id| id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit())));
+    for side in ["base", "left", "right", "merged"] {
+        assert_eq!(
+            evidence["worlds"][side]["dispatches_after_each_event"],
+            if side == "merged" {
+                json!([1, 2])
+            } else {
+                json!([1, 1])
+            }
+        );
+    }
+    assert_eq!(evidence["status"], "confirmed_synthetic_conflict");
+    assert!(!case.0.join(".git").exists());
+    let path = case.0.join("git.witness");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(),
+        evidence
+    );
+    assert_eq!(case.run(&["demo", "--git"]).stdout, demo.stdout);
+    let replay = case.run(&["replay", "git.witness"]);
+    assert!(replay.status.success(), "{replay:?}");
+
+    evidence["git"]["merged"] = evidence["git"]["base"].clone();
+    fs::write(path, evidence.to_string()).unwrap();
+    assert_eq!(case.run(&["replay", "git.witness"]).status.code(), Some(2));
+}
+
+#[test]
+fn git_demo_ignores_ambient_repository_configuration() {
+    let case = Case::new();
+    let result = Command::new(env!("CARGO_BIN_EXE_mergewitness"))
+        .current_dir(&case.0)
+        .env("GIT_DIR", case.0.join("not-the-fixture"))
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "init.defaultObjectFormat")
+        .env("GIT_CONFIG_VALUE_0", "invalid-format")
+        .args(["demo", "--git"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(!case.0.join("not-the-fixture").exists());
+}

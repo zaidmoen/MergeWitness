@@ -1,4 +1,5 @@
 mod demo;
+mod fixture_git;
 
 use clap::{Parser, Subcommand};
 use serde::Serialize;
@@ -33,6 +34,9 @@ enum Operation {
     },
     /// Run the built-in warehouse fixture; do not execute arbitrary branch code.
     Demo {
+        /// Generate and merge the built-in data-only Git fixture.
+        #[arg(long)]
+        git: bool,
         #[arg(long)]
         witness: Option<PathBuf>,
     },
@@ -181,8 +185,8 @@ fn run(command: Operation) -> Result<(String, ExitCode)> {
             left,
             right,
         } => serde_json::to_string_pretty(&analyze(&repo, base.as_deref(), &left, &right)?),
-        Operation::Demo { witness } => {
-            let witness_data = demo::demo();
+        Operation::Demo { git, witness } => {
+            let witness_data = if git { demo::git_demo()? } else { demo::demo() };
             let body = serde_json::to_string_pretty(&witness_data).map_err(|e| e.to_string())?;
             if let Some(path) = witness {
                 use std::io::Write;
