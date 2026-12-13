@@ -4,8 +4,9 @@
 
 MergeWitness is an early-stage project for reproducible behavioral merge evidence.
 The CLI inspects Git history and emits a **structural-only** report. A separate
-built-in demo detects one deterministic conflict in a synthetic model; it is
-not connected to branch analysis and never executes arbitrary branch code.
+built-in demo detects one deterministic conflict in a synthetic model. It can
+run directly or evaluate data from a generated Git history. Neither mode runs
+arbitrary branch code or verifies behavior in repositories passed to `analyze`.
 
 ## Try it
 
@@ -42,6 +43,23 @@ events and observations for all four variants, with no real warehouse data.
 `replay` returns 0 for an exact conflict reproduction, 2 for a mismatch and
 1 for unreadable or unsupported evidence. This establishes a failure for one
 built-in model and trace only, not a Git merge or proof about real branches.
+
+### Include a real Git merge in the synthetic fixture
+
+With Git 2.34+ (the [`ort` strategy](https://git-scm.com/docs/git-merge#_merge_strategies)):
+
+```sh
+cargo run --locked -- demo --git --witness dispatch-git.witness
+cargo run --locked -- replay dispatch-git.witness
+```
+
+This mode creates a fresh temporary repository with two inert policy files,
+changes a different file on each branch, and performs a clean two-parent merge.
+The compiled model reads those files from BASE, LEFT, RIGHT and MERGED. The
+version 2 witness includes all four full commit IDs, the disjoint changed paths
+and the observations. Replay rebuilds the same history and rejects an altered
+ID or observation. A clean merge still produces two dispatches in this fixture;
+this is not verification of a real application or arbitrary checkout.
 
 See the [engineering backlog](docs/engineering-backlog.md) and
 [execution boundary](docs/execution-boundary.md).

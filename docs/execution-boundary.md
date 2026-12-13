@@ -6,7 +6,11 @@ application tests, or user-provided programs. Use it on a local repository you
 are authorized to inspect; Git parsing is not a general security sandbox.
 
 The built-in warehouse demo runs compiled data-only transitions and replays only
-its own bounded JSON format. It accepts no scripts or external URLs.
+its own bounded JSON format. It accepts no scripts or external URLs. The
+optional Git fixture creates its own fresh temporary repository with an empty
+Git template and no inherited Git configuration. It reads two inert flags
+from four generated commits, never code or paths from a target repository.
+It does not provide an execution sandbox for other Git repositories.
 
 A future execution adapter must not inherit host credentials, mount the host
 workspace, reach internal or production services, or access other projects.
