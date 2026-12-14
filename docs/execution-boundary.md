@@ -10,7 +10,10 @@ its own bounded JSON format. It accepts no scripts or external URLs. The
 optional Git fixture creates its own fresh temporary repository with an empty
 Git template and no inherited Git configuration. It reads two inert flags
 from four generated commits, never code or paths from a target repository.
-It does not provide an execution sandbox for other Git repositories.
+The separate conflict fixture also uses a generated repository only;
+`merge-tree --write-tree` may write objects inside it, but produces no
+merged commit or behavioral verdict. Neither fixture provides an execution
+sandbox for other Git repositories.
 
 A future execution adapter must not inherit host credentials, mount the host
 workspace, reach internal or production services, or access other projects.

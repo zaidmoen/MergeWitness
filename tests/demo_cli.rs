@@ -160,3 +160,24 @@ fn git_demo_ignores_ambient_repository_configuration() {
     assert!(result.status.success(), "{result:?}");
     assert!(!case.0.join("not-the-fixture").exists());
 }
+
+#[test]
+fn textual_conflict_has_structural_evidence_but_no_behavioral_verdict() {
+    let case = Case::new();
+    let output = case.run(&["demo-conflict"]);
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["source"], "built_in_git_conflict_fixture");
+    assert_eq!(report["status"], "structural_conflict");
+    assert_eq!(report["behavior"], "unknown");
+    assert_eq!(report["conflicted_paths"], json!(["retry.txt"]));
+    assert!(report.get("worlds").is_none());
+    assert!(report.get("merged").is_none());
+    let ids = ["base", "left", "right"].map(|key| report[key].as_str().unwrap());
+    assert!(ids.iter().all(|id| id.len() == 40));
+    assert_ne!(ids[0], ids[1]);
+    assert_ne!(ids[1], ids[2]);
+    assert_ne!(ids[0], ids[2]);
+    assert_eq!(case.run(&["demo-conflict"]).stdout, output.stdout);
+    assert!(!case.0.join(".git").exists());
+}

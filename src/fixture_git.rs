@@ -5,7 +5,7 @@ use std::{
     ffi::OsStr,
     fs,
     path::PathBuf,
-    process::Command,
+    process::{Command, Output},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -37,7 +37,7 @@ impl Fixture {
         Ok(Self(root))
     }
 
-    fn git(&self, args: &[&str]) -> crate::Result<String> {
+    fn output(&self, args: &[&str]) -> crate::Result<Output> {
         let mut cmd = Command::new("git");
         cmd.current_dir(&self.0)
             .env_clear()
@@ -64,12 +64,23 @@ impl Fixture {
                 cmd.env(OsStr::new(key), value);
             }
         }
-        crate::checked(
-            cmd.output()
-                .map_err(|e| format!("launch fixture Git: {e}"))?,
-            "fixture Git command",
-        )
-        .map(|s| s.trim_end_matches(['\r', '\n']).to_owned())
+        cmd.output().map_err(|e| format!("launch fixture Git: {e}"))
+    }
+
+    fn git(&self, args: &[&str]) -> crate::Result<String> {
+        crate::checked(self.output(args)?, "fixture Git command")
+            .map(|s| s.trim_end_matches(['\r', '\n']).to_owned())
+    }
+
+    fn init(&self) -> crate::Result<()> {
+        self.git(&[
+            "init",
+            "--quiet",
+            "--template=",
+            "--object-format=sha1",
+            "--initial-branch=fixture-base",
+        ])?;
+        Ok(())
     }
 
     fn write(&self, path: &str, body: &str) -> crate::Result<()> {
@@ -101,13 +112,7 @@ impl Drop for Fixture {
 
 pub(crate) fn generate() -> crate::Result<(GitEvidence, [Policy; 4])> {
     let fixture = Fixture::new()?;
-    fixture.git(&[
-        "init",
-        "--quiet",
-        "--template=",
-        "--object-format=sha1",
-        "--initial-branch=fixture-base",
-    ])?;
+    fixture.init()?;
     fixture.write("retry.txt", "false\n")?;
     fixture.write("key-per-attempt.txt", "false\n")?;
     fixture.git(&["add", "--", "retry.txt", "key-per-attempt.txt"])?;
@@ -166,4 +171,132 @@ pub(crate) fn generate() -> crate::Result<(GitEvidence, [Policy; 4])> {
         },
         policies,
     ))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum MergeShape {
+    Clean,
+    Conflict(Vec<String>),
+}
+
+fn inspect_merge(output: Output) -> crate::Result<MergeShape> {
+    let code = output.status.code();
+    if !matches!(code, Some(0 | 1)) {
+        let detail = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "fixture merge-tree failed ({code:?}): {}",
+            detail.trim()
+        ));
+    }
+
+    let data = String::from_utf8(output.stdout)
+        .map_err(|_| "fixture merge-tree returned non-UTF-8 output")?;
+    let data = data
+        .strip_suffix('\0')
+        .ok_or("merge-tree output is not NUL-terminated")?;
+    let mut fields = data.split('\0');
+    let tree = fields.next().ok_or("merge-tree did not return a tree ID")?;
+    if tree.len() != 40 || !tree.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("merge-tree did not return a SHA-1 tree ID".into());
+    }
+    let paths: Vec<_> = fields.collect();
+    match (code, paths.as_slice()) {
+        (Some(0), []) => Ok(MergeShape::Clean),
+        (Some(1), [_, ..]) if paths.iter().all(|path| !path.is_empty()) => Ok(
+            MergeShape::Conflict(paths.into_iter().map(str::to_owned).collect()),
+        ),
+        _ => Err("merge-tree exit status and path list disagree".into()),
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct ConflictReport {
+    schema_version: u32,
+    source: &'static str,
+    status: &'static str,
+    behavior: &'static str,
+    base: String,
+    left: String,
+    right: String,
+    conflicted_paths: Vec<String>,
+}
+
+pub(crate) fn conflict_demo() -> crate::Result<ConflictReport> {
+    let fixture = Fixture::new()?;
+    fixture.init()?;
+    fixture.write("retry.txt", "disabled\n")?;
+    fixture.git(&["add", "--", "retry.txt"])?;
+    fixture.git(&["commit", "-qm", "Base retry policy"])?;
+    let base = fixture.head()?;
+
+    fixture.git(&["switch", "-qc", "fixture-left"])?;
+    fixture.write("retry.txt", "automatic\n")?;
+    fixture.git(&["commit", "-qam", "Automatic retry"])?;
+    let left = fixture.head()?;
+
+    fixture.git(&["switch", "-qc", "fixture-right", "fixture-base"])?;
+    fixture.write("retry.txt", "manual\n")?;
+    fixture.git(&["commit", "-qam", "Manual retry"])?;
+    let right = fixture.head()?;
+
+    let probe = |left: &str, right: &str| {
+        inspect_merge(fixture.output(&[
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "-z",
+            "--no-messages",
+            left,
+            right,
+        ])?)
+    };
+    let status_before = fixture.git(&["status", "--porcelain=v1"])?;
+    let MergeShape::Conflict(conflicted_paths) = probe(&left, &right)? else {
+        return Err("expected a textual conflict in the built-in fixture".into());
+    };
+    if fixture.head()? != right || fixture.git(&["status", "--porcelain=v1"])? != status_before {
+        return Err("fixture merge-tree unexpectedly changed the checkout".into());
+    }
+    Ok(ConflictReport {
+        schema_version: 1,
+        source: "built_in_git_conflict_fixture",
+        status: "structural_conflict",
+        behavior: "unknown",
+        base,
+        left,
+        right,
+        conflicted_paths,
+    })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+
+    fn result(code: i32, stdout: &str) -> Output {
+        Output {
+            status: std::process::ExitStatus::from_raw(code << 8),
+            stdout: stdout.as_bytes().to_vec(),
+            stderr: b"test diagnostic".to_vec(),
+        }
+    }
+
+    #[test]
+    fn classifies_only_documented_exit_codes_with_expected_shape() {
+        let tree = "1234567890abcdef1234567890abcdef12345678";
+        let clean = format!("{tree}\0");
+        let conflict = format!("{tree}\0retry.txt\0");
+        assert_eq!(inspect_merge(result(0, &clean)).unwrap(), MergeShape::Clean);
+        assert_eq!(
+            inspect_merge(result(1, &conflict)).unwrap(),
+            MergeShape::Conflict(vec!["retry.txt".into()])
+        );
+        assert!(inspect_merge(result(128, &conflict))
+            .unwrap_err()
+            .contains("test diagnostic"));
+        assert!(inspect_merge(result(1, &clean)).is_err());
+        assert!(inspect_merge(result(0, &conflict)).is_err());
+        assert!(inspect_merge(result(1, "not a tree\0retry.txt\0")).is_err());
+    }
 }

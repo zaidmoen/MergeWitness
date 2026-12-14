@@ -61,5 +61,21 @@ and the observations. Replay rebuilds the same history and rejects an altered
 ID or observation. A clean merge still produces two dispatches in this fixture;
 this is not verification of a real application or arbitrary checkout.
 
+### Inspect a conflicting merge
+
+With Git supporting [`merge-tree --write-tree`](https://git-scm.com/docs/git-merge-tree):
+
+```sh
+cargo run --locked -- demo-conflict
+```
+
+Both generated tips edit the same line in `retry.txt` differently. The
+report includes three commit IDs and the conflicted path, with
+`status: structural_conflict` and `behavior: unknown`. There is no merged
+commit or behavioral witness. This is a successful structural report (CLI
+exit 0), unlike a Git command failure (CLI exit 1). Git can write temporary
+merge objects, but only in the generated repository; no user checkout is
+opened by this command.
+
 See the [engineering backlog](docs/engineering-backlog.md) and
 [execution boundary](docs/execution-boundary.md).

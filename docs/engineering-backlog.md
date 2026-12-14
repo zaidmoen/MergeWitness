@@ -2,7 +2,7 @@
 
 | Next | Acceptance evidence |
 | --- | --- |
-| Non-destructive merge simulation | Git integration reports clean versus textual conflict from a disposable repo; no user index, worktree, refs, or object store changes. |
+| Extend structural merge fixtures | Cover delete/modify and rename conflicts as separate generated fixtures. Keep arbitrary repository simulation unsupported until the execution boundary is verified. |
 | Isolated application adapter | Demonstrate network denial, disposable files, no host mounts or inherited credentials, enforced ceilings, and cleanup before any arbitrary branch runs. |
 | Replay and minimization | Version witness records; replay exact observations; minimize ordered schedules with explicitly bounded guarantees. |
 | Evaluate Causal Divergence Search | Compare against exhaustive and seeded random baselines on identical synthetic workloads. Treat novelty and improved efficiency as hypotheses until measured. |
