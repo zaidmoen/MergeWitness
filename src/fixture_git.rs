@@ -209,19 +209,28 @@ fn inspect_merge(output: Output) -> crate::Result<MergeShape> {
     }
 }
 
+#[derive(Clone, Copy, Serialize, clap::ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ConflictCase {
+    SameLine,
+    DeleteModify,
+    RenameRename,
+}
+
 #[derive(Serialize)]
 pub(crate) struct ConflictReport {
     schema_version: u32,
     source: &'static str,
     status: &'static str,
     behavior: &'static str,
+    case: ConflictCase,
     base: String,
     left: String,
     right: String,
     conflicted_paths: Vec<String>,
 }
 
-pub(crate) fn conflict_demo() -> crate::Result<ConflictReport> {
+pub(crate) fn conflict_demo(case: ConflictCase) -> crate::Result<ConflictReport> {
     let fixture = Fixture::new()?;
     fixture.init()?;
     fixture.write("retry.txt", "disabled\n")?;
@@ -230,17 +239,41 @@ pub(crate) fn conflict_demo() -> crate::Result<ConflictReport> {
     let base = fixture.head()?;
 
     fixture.git(&["switch", "-qc", "fixture-left"])?;
-    fixture.write("retry.txt", "automatic\n")?;
-    fixture.git(&["commit", "-qam", "Automatic retry"])?;
+    let left_message = match case {
+        ConflictCase::SameLine => {
+            fixture.write("retry.txt", "automatic\n")?;
+            "Automatic retry"
+        }
+        ConflictCase::DeleteModify => {
+            fixture.git(&["rm", "--", "retry.txt"])?;
+            "Remove the retry policy"
+        }
+        ConflictCase::RenameRename => {
+            fixture.git(&["mv", "--", "retry.txt", "retry-left.txt"])?;
+            "Rename retry policy for left"
+        }
+    };
+    fixture.git(&["commit", "-qam", left_message])?;
     let left = fixture.head()?;
 
     fixture.git(&["switch", "-qc", "fixture-right", "fixture-base"])?;
-    fixture.write("retry.txt", "manual\n")?;
-    fixture.git(&["commit", "-qam", "Manual retry"])?;
+    let right_message = match case {
+        ConflictCase::SameLine | ConflictCase::DeleteModify => {
+            fixture.write("retry.txt", "manual\n")?;
+            "Manual retry"
+        }
+        ConflictCase::RenameRename => {
+            fixture.git(&["mv", "--", "retry.txt", "retry-right.txt"])?;
+            "Rename retry policy for right"
+        }
+    };
+    fixture.git(&["commit", "-qam", right_message])?;
     let right = fixture.head()?;
 
     let probe = |left: &str, right: &str| {
         inspect_merge(fixture.output(&[
+            "-c",
+            "merge.renames=true",
             "merge-tree",
             "--write-tree",
             "--name-only",
@@ -252,7 +285,7 @@ pub(crate) fn conflict_demo() -> crate::Result<ConflictReport> {
     };
     let status_before = fixture.git(&["status", "--porcelain=v1"])?;
     let MergeShape::Conflict(conflicted_paths) = probe(&left, &right)? else {
-        return Err("expected a textual conflict in the built-in fixture".into());
+        return Err("expected a structural conflict in the built-in fixture".into());
     };
     if fixture.head()? != right || fixture.git(&["status", "--porcelain=v1"])? != status_before {
         return Err("fixture merge-tree unexpectedly changed the checkout".into());
@@ -262,6 +295,7 @@ pub(crate) fn conflict_demo() -> crate::Result<ConflictReport> {
         source: "built_in_git_conflict_fixture",
         status: "structural_conflict",
         behavior: "unknown",
+        case,
         base,
         left,
         right,

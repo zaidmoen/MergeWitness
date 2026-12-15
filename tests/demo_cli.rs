@@ -168,6 +168,7 @@ fn textual_conflict_has_structural_evidence_but_no_behavioral_verdict() {
     assert!(output.status.success(), "{output:?}");
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["source"], "built_in_git_conflict_fixture");
+    assert_eq!(report["case"], "same-line");
     assert_eq!(report["status"], "structural_conflict");
     assert_eq!(report["behavior"], "unknown");
     assert_eq!(report["conflicted_paths"], json!(["retry.txt"]));
@@ -179,5 +180,40 @@ fn textual_conflict_has_structural_evidence_but_no_behavioral_verdict() {
     assert_ne!(ids[1], ids[2]);
     assert_ne!(ids[0], ids[2]);
     assert_eq!(case.run(&["demo-conflict"]).stdout, output.stdout);
+    assert!(!case.0.join(".git").exists());
+}
+
+#[test]
+fn generated_delete_modify_and_rename_conflicts_are_structural_only() {
+    let case = Case::new();
+    for (name, expected) in [
+        ("delete-modify", vec!["retry.txt"]),
+        (
+            "rename-rename",
+            vec!["retry-left.txt", "retry-right.txt", "retry.txt"],
+        ),
+    ] {
+        let output = case.run(&["demo-conflict", "--case", name]);
+        assert!(output.status.success(), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["case"], name);
+        assert_eq!(report["status"], "structural_conflict");
+        assert_eq!(report["behavior"], "unknown");
+        assert!(report.get("worlds").is_none());
+        assert!(report.get("merged").is_none());
+        let mut paths: Vec<_> = report["conflicted_paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|path| path.as_str().unwrap())
+            .collect();
+        paths.sort_unstable();
+        assert_eq!(paths, expected);
+        assert_ne!(report["left"], report["right"]);
+        assert_eq!(
+            case.run(&["demo-conflict", "--case", name]).stdout,
+            output.stdout
+        );
+    }
     assert!(!case.0.join(".git").exists());
 }

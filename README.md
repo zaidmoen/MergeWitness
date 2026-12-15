@@ -67,10 +67,14 @@ With Git supporting [`merge-tree --write-tree`](https://git-scm.com/docs/git-mer
 
 ```sh
 cargo run --locked -- demo-conflict
+cargo run --locked -- demo-conflict --case delete-modify
+cargo run --locked -- demo-conflict --case rename-rename
 ```
 
-Both generated tips edit the same line in `retry.txt` differently. The
-report includes three commit IDs and the conflicted path, with
+By default both generated tips edit the same line in `retry.txt`. In
+`delete-modify` one removes the file while the other edits it; in
+`rename-rename` each moves the same file to a different name. The report
+includes the selected case, three commit IDs and Git's conflicted paths, with
 `status: structural_conflict` and `behavior: unknown`. There is no merged
 commit or behavioral witness. This is a successful structural report (CLI
 exit 0), unlike a Git command failure (CLI exit 1). Git can write temporary

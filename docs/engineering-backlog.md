@@ -2,7 +2,7 @@
 
 | Next | Acceptance evidence |
 | --- | --- |
-| Extend structural merge fixtures | Cover delete/modify and rename conflicts as separate generated fixtures. Keep arbitrary repository simulation unsupported until the execution boundary is verified. |
+| Extend structural merge fixtures | Cover rename/delete and add/add using generated fixtures. Existing cases are same-line, delete/modify and rename/rename; arbitrary repository simulation remains unsupported. |
 | Isolated application adapter | Demonstrate network denial, disposable files, no host mounts or inherited credentials, enforced ceilings, and cleanup before any arbitrary branch runs. |
 | Replay and minimization | Version witness records; replay exact observations; minimize ordered schedules with explicitly bounded guarantees. |
 | Evaluate Causal Divergence Search | Compare against exhaustive and seeded random baselines on identical synthetic workloads. Treat novelty and improved efficiency as hypotheses until measured. |

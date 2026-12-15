@@ -40,8 +40,11 @@ enum Operation {
         #[arg(long)]
         witness: Option<PathBuf>,
     },
-    /// Inspect a generated textual conflict without evaluating behavior.
-    DemoConflict,
+    /// Inspect a generated structural conflict without evaluating behavior.
+    DemoConflict {
+        #[arg(long, value_enum, default_value = "same-line")]
+        case: fixture_git::ConflictCase,
+    },
     /// Check a built-in fixture witness against a deterministic rerun.
     Replay { witness: PathBuf },
 }
@@ -202,7 +205,9 @@ fn run(command: Operation) -> Result<(String, ExitCode)> {
             }
             Ok(body)
         }
-        Operation::DemoConflict => serde_json::to_string_pretty(&fixture_git::conflict_demo()?),
+        Operation::DemoConflict { case } => {
+            serde_json::to_string_pretty(&fixture_git::conflict_demo(case)?)
+        }
         Operation::Replay { witness } => {
             let reproduced = demo::read_and_replay(&witness)?;
             return Ok((
