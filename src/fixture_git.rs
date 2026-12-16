@@ -215,6 +215,8 @@ pub(crate) enum ConflictCase {
     SameLine,
     DeleteModify,
     RenameRename,
+    AddAdd,
+    RenameDelete,
 }
 
 #[derive(Serialize)]
@@ -248,9 +250,14 @@ pub(crate) fn conflict_demo(case: ConflictCase) -> crate::Result<ConflictReport>
             fixture.git(&["rm", "--", "retry.txt"])?;
             "Remove the retry policy"
         }
-        ConflictCase::RenameRename => {
+        ConflictCase::RenameRename | ConflictCase::RenameDelete => {
             fixture.git(&["mv", "--", "retry.txt", "retry-left.txt"])?;
             "Rename retry policy for left"
+        }
+        ConflictCase::AddAdd => {
+            fixture.write("new-policy.txt", "automatic\n")?;
+            fixture.git(&["add", "--", "new-policy.txt"])?;
+            "Add automatic policy"
         }
     };
     fixture.git(&["commit", "-qam", left_message])?;
@@ -265,6 +272,15 @@ pub(crate) fn conflict_demo(case: ConflictCase) -> crate::Result<ConflictReport>
         ConflictCase::RenameRename => {
             fixture.git(&["mv", "--", "retry.txt", "retry-right.txt"])?;
             "Rename retry policy for right"
+        }
+        ConflictCase::AddAdd => {
+            fixture.write("new-policy.txt", "manual\n")?;
+            fixture.git(&["add", "--", "new-policy.txt"])?;
+            "Add manual policy"
+        }
+        ConflictCase::RenameDelete => {
+            fixture.git(&["rm", "--", "retry.txt"])?;
+            "Delete retry policy on right"
         }
     };
     fixture.git(&["commit", "-qam", right_message])?;

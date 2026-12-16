@@ -217,3 +217,29 @@ fn generated_delete_modify_and_rename_conflicts_are_structural_only() {
     }
     assert!(!case.0.join(".git").exists());
 }
+
+#[test]
+fn generated_add_add_and_rename_delete_conflicts_are_structural_only() {
+    let case = Case::new();
+    for (name, path) in [
+        ("add-add", "new-policy.txt"),
+        ("rename-delete", "retry-left.txt"),
+    ] {
+        let first = case.run(&["demo-conflict", "--case", name]);
+        assert!(first.status.success(), "{first:?}");
+        let report: Value = serde_json::from_slice(&first.stdout).unwrap();
+        assert_eq!(report["case"], name);
+        assert_eq!(report["status"], "structural_conflict");
+        assert_eq!(report["behavior"], "unknown");
+        assert_eq!(report["conflicted_paths"], json!([path]));
+        assert!(report.get("merged").is_none());
+        assert!(report.get("worlds").is_none());
+        for side in ["left", "right"] {
+            assert_ne!(report[side], report["base"]);
+        }
+        let repeated = case.run(&["demo-conflict", "--case", name]);
+        assert!(repeated.status.success(), "{repeated:?}");
+        assert_eq!(repeated.stdout, first.stdout);
+    }
+    assert!(!case.0.join(".git").exists());
+}
