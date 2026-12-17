@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsStr,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Output},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -209,7 +209,7 @@ fn inspect_merge(output: Output) -> crate::Result<MergeShape> {
     }
 }
 
-#[derive(Clone, Copy, Serialize, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, clap::ValueEnum)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum ConflictCase {
     SameLine,
@@ -219,12 +219,16 @@ pub(crate) enum ConflictCase {
     RenameDelete,
 }
 
-#[derive(Serialize)]
+const CONFLICT_VERSION: u32 = 1;
+const CONFLICT_SOURCE: &str = "built_in_git_conflict_fixture";
+
+#[derive(Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct ConflictReport {
     schema_version: u32,
-    source: &'static str,
-    status: &'static str,
-    behavior: &'static str,
+    source: String,
+    status: String,
+    behavior: String,
     case: ConflictCase,
     base: String,
     left: String,
@@ -300,23 +304,35 @@ pub(crate) fn conflict_demo(case: ConflictCase) -> crate::Result<ConflictReport>
         ])?)
     };
     let status_before = fixture.git(&["status", "--porcelain=v1"])?;
-    let MergeShape::Conflict(conflicted_paths) = probe(&left, &right)? else {
+    let MergeShape::Conflict(mut conflicted_paths) = probe(&left, &right)? else {
         return Err("expected a structural conflict in the built-in fixture".into());
     };
     if fixture.head()? != right || fixture.git(&["status", "--porcelain=v1"])? != status_before {
         return Err("fixture merge-tree unexpectedly changed the checkout".into());
     }
+    conflicted_paths.sort_unstable();
+    conflicted_paths.dedup();
     Ok(ConflictReport {
-        schema_version: 1,
-        source: "built_in_git_conflict_fixture",
-        status: "structural_conflict",
-        behavior: "unknown",
+        schema_version: CONFLICT_VERSION,
+        source: CONFLICT_SOURCE.into(),
+        status: "structural_conflict".into(),
+        behavior: "unknown".into(),
         case,
         base,
         left,
         right,
         conflicted_paths,
     })
+}
+
+pub(crate) fn read_and_replay(path: &Path) -> crate::Result<bool> {
+    let recorded: ConflictReport = crate::witness_io::read(path)?;
+    if recorded.schema_version != CONFLICT_VERSION || recorded.source != CONFLICT_SOURCE {
+        return Err("unsupported structural witness version or source".into());
+    }
+    // Never pass any path or commit from the record to Git; regenerate a
+    // built-in case selected only by the decoded enum.
+    Ok(conflict_demo(recorded.case)? == recorded)
 }
 
 #[cfg(all(test, unix))]

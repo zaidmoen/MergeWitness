@@ -1,5 +1,6 @@
 mod demo;
 mod fixture_git;
+mod witness_io;
 
 use clap::{Parser, Subcommand};
 use serde::Serialize;
@@ -44,7 +45,11 @@ enum Operation {
     DemoConflict {
         #[arg(long, value_enum, default_value = "same-line")]
         case: fixture_git::ConflictCase,
+        #[arg(long)]
+        witness: Option<PathBuf>,
     },
+    /// Check a built-in structural report without running any behavioral model.
+    ReplayConflict { witness: PathBuf },
     /// Check a built-in fixture witness against a deterministic rerun.
     Replay { witness: PathBuf },
 }
@@ -192,32 +197,24 @@ fn run(command: Operation) -> Result<(String, ExitCode)> {
         } => serde_json::to_string_pretty(&analyze(&repo, base.as_deref(), &left, &right)?),
         Operation::Demo { git, witness } => {
             let witness_data = if git { demo::git_demo()? } else { demo::demo() };
-            let body = serde_json::to_string_pretty(&witness_data).map_err(|e| e.to_string())?;
-            if let Some(path) = witness {
-                use std::io::Write;
-                let mut file = std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&path)
-                    .map_err(|e| format!("create {}: {e}", path.display()))?;
-                file.write_all(body.as_bytes())
-                    .map_err(|e| format!("write witness: {e}"))?;
-            }
-            Ok(body)
+            return Ok((
+                witness_io::render(&witness_data, witness.as_deref())?,
+                ExitCode::SUCCESS,
+            ));
         }
-        Operation::DemoConflict { case } => {
-            serde_json::to_string_pretty(&fixture_git::conflict_demo(case)?)
+        Operation::DemoConflict { case, witness } => {
+            return Ok((
+                witness_io::render(&fixture_git::conflict_demo(case)?, witness.as_deref())?,
+                ExitCode::SUCCESS,
+            ));
+        }
+        Operation::ReplayConflict { witness } => {
+            return Ok(witness_io::replay_result(fixture_git::read_and_replay(
+                &witness,
+            )?));
         }
         Operation::Replay { witness } => {
-            let reproduced = demo::read_and_replay(&witness)?;
-            return Ok((
-                serde_json::json!({"reproduced": reproduced}).to_string(),
-                if reproduced {
-                    ExitCode::SUCCESS
-                } else {
-                    ExitCode::from(2)
-                },
-            ));
+            return Ok(witness_io::replay_result(demo::read_and_replay(&witness)?));
         }
     };
     result

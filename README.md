@@ -70,7 +70,8 @@ cargo run --locked -- demo-conflict
 cargo run --locked -- demo-conflict --case delete-modify
 cargo run --locked -- demo-conflict --case rename-rename
 cargo run --locked -- demo-conflict --case add-add
-cargo run --locked -- demo-conflict --case rename-delete
+cargo run --locked -- demo-conflict --case rename-delete --witness conflict.json
+cargo run --locked -- replay-conflict conflict.json
 ```
 
 By default both generated tips edit the same line in `retry.txt`. In
@@ -85,6 +86,14 @@ commit or behavioral witness. This is a successful structural report (CLI
 exit 0), unlike a Git command failure (CLI exit 1). Git can write temporary
 merge objects, but only in the generated repository; no user checkout is
 opened by this command.
+
+`--witness` saves this versioned structural report without overwriting an
+existing file. `replay-conflict` rebuilds only the selected built-in fixture
+and checks its case, exact commit IDs, canonical conflicted paths and status.
+It returns 0 if reproduced, 2 for a mismatch, or 1 for invalid/unsupported
+evidence or a Git error. The separate `replay` command remains for behavioral
+witnesses. Structural replay never reads recorded paths or passes recorded
+commit IDs to Git.
 
 See the [engineering backlog](docs/engineering-backlog.md) and
 [execution boundary](docs/execution-boundary.md).

@@ -2,7 +2,7 @@
 
 | Next | Acceptance evidence |
 | --- | --- |
-| Extend structural merge fixtures | Five generated conflict cases now report concrete Git paths. Next, export and replay structural fixture evidence independently of the behavioral witness. Arbitrary repository simulation remains unsupported. |
+| Extend structural merge fixtures | Five generated conflict cases now report concrete Git paths. Versioned structural evidence now round-trips separately from behavioral witnesses. Next, record a portable command/environment envelope and check replay across supported Git versions. Arbitrary repository simulation remains unsupported. |
 | Isolated application adapter | Demonstrate network denial, disposable files, no host mounts or inherited credentials, enforced ceilings, and cleanup before any arbitrary branch runs. |
 | Replay and minimization | Version witness records; replay exact observations; minimize ordered schedules with explicitly bounded guarantees. |
 | Evaluate Causal Divergence Search | Compare against exhaustive and seeded random baselines on identical synthetic workloads. Treat novelty and improved efficiency as hypotheses until measured. |

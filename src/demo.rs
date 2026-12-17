@@ -1,7 +1,7 @@
 //! A built-in deterministic model; this module never executes repository code.
 use crate::fixture_git::{self, GitEvidence};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, fs::File, io::Read, path::Path};
+use std::{collections::BTreeSet, path::Path};
 
 const VERSION: u32 = 1;
 const GIT_VERSION: u32 = 2;
@@ -10,7 +10,6 @@ const GIT_SOURCE: &str = "built_in_git_fixture";
 const FIXTURE: &str = "warehouse-dispatch-v1";
 const INVARIANT: &str = "One order produces at most one dispatch";
 const MAX_EVENTS: usize = 64;
-const MAX_WITNESS_BYTES: u64 = 65536;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -171,16 +170,7 @@ pub(crate) fn git_demo() -> crate::Result<Witness> {
 }
 
 pub(crate) fn read_and_replay(path: &Path) -> Result<bool, String> {
-    let file = File::open(path).map_err(|e| format!("open witness: {e}"))?;
-    let mut bytes = Vec::new();
-    file.take(MAX_WITNESS_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("read witness: {e}"))?;
-    if bytes.len() as u64 > MAX_WITNESS_BYTES {
-        return Err("witness is larger than 64 KiB".into());
-    }
-    let witness: Witness =
-        serde_json::from_slice(&bytes).map_err(|e| format!("parse witness: {e}"))?;
+    let witness: Witness = crate::witness_io::read(path)?;
     if witness.fixture != FIXTURE {
         return Err("unsupported witness fixture".into());
     }

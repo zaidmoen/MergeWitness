@@ -243,3 +243,71 @@ fn generated_add_add_and_rename_delete_conflicts_are_structural_only() {
     }
     assert!(!case.0.join(".git").exists());
 }
+
+#[test]
+fn structural_witness_replays_every_fixture_without_overwriting_evidence() {
+    let case = Case::new();
+    for name in [
+        "same-line",
+        "delete-modify",
+        "rename-rename",
+        "add-add",
+        "rename-delete",
+    ] {
+        let file = format!("{name}.json");
+        let generated = case.run(&["demo-conflict", "--case", name, "--witness", &file]);
+        assert!(generated.status.success(), "{generated:?}");
+        assert_eq!(
+            fs::read(case.0.join(&file)).unwrap(),
+            generated.stdout[..generated.stdout.len() - 1]
+        );
+        let replayed = case.run(&["replay-conflict", &file]);
+        assert!(replayed.status.success(), "{replayed:?}");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&replayed.stdout).unwrap(),
+            json!({"reproduced": true})
+        );
+        let replacement = case.run(&["demo-conflict", "--witness", &file]);
+        assert_eq!(replacement.status.code(), Some(1));
+        assert_eq!(
+            fs::read(case.0.join(&file)).unwrap(),
+            generated.stdout[..generated.stdout.len() - 1]
+        );
+    }
+}
+
+#[test]
+fn structural_replay_refuses_bad_evidence_and_remains_separate_from_behavior() {
+    let case = Case::new();
+    let original = case.run(&["demo-conflict"]);
+    assert!(original.status.success(), "{original:?}");
+    let mut report: Value = serde_json::from_slice(&original.stdout).unwrap();
+    let file = case.0.join("evidence");
+    report["conflicted_paths"] = json!(["wrong.txt"]);
+    fs::write(&file, report.to_string()).unwrap();
+    let mismatch = case.run(&["replay-conflict", "evidence"]);
+    assert_eq!(mismatch.status.code(), Some(2));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&mismatch.stdout).unwrap(),
+        json!({"reproduced": false})
+    );
+    report["schema_version"] = json!(99);
+    fs::write(&file, report.to_string()).unwrap();
+    assert_eq!(
+        case.run(&["replay-conflict", "evidence"]).status.code(),
+        Some(1)
+    );
+    fs::write(&file, &original.stdout).unwrap();
+    assert_eq!(case.run(&["replay", "evidence"]).status.code(), Some(1));
+    let model = case.run(&["demo"]);
+    assert!(model.status.success(), "{model:?}");
+    fs::write(&file, &model.stdout).unwrap();
+    assert_eq!(
+        case.run(&["replay-conflict", "evidence"]).status.code(),
+        Some(1)
+    );
+    fs::write(file, vec![b' '; 65_537]).unwrap();
+    let oversized = case.run(&["replay-conflict", "evidence"]);
+    assert_eq!(oversized.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&oversized.stderr).contains("larger than 64 KiB"));
+}
