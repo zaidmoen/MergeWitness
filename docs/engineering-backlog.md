@@ -2,7 +2,7 @@
 
 | Next | Acceptance evidence |
 | --- | --- |
-| Extend structural merge fixtures | Five generated conflict cases now report concrete Git paths. Versioned structural evidence now round-trips separately from behavioral witnesses. Next, record a portable command/environment envelope and check replay across supported Git versions. Arbitrary repository simulation remains unsupported. |
+| Extend structural merge fixtures | Five generated conflict cases now report concrete Git paths. Versioned structural evidence now round-trips separately from behavioral witnesses. The [portability check](structural-replay-portability.md) covers three Git versions on Linux. Next, test the same witnesses across Linux and macOS before promising cross-platform replay. Arbitrary repository simulation remains unsupported. |
 | Isolated application adapter | Demonstrate network denial, disposable files, no host mounts or inherited credentials, enforced ceilings, and cleanup before any arbitrary branch runs. |
 | Replay and minimization | Version witness records; replay exact observations; minimize ordered schedules with explicitly bounded guarantees. |
 | Evaluate Causal Divergence Search | Compare against exhaustive and seeded random baselines on identical synthetic workloads. Treat novelty and improved efficiency as hypotheses until measured. |

@@ -95,5 +95,8 @@ evidence or a Git error. The separate `replay` command remains for behavioral
 witnesses. Structural replay never reads recorded paths or passes recorded
 commit IDs to Git.
 
+See the [cross-version replay experiment](docs/structural-replay-portability.md)
+for tested Git releases and reproduction steps.
+
 See the [engineering backlog](docs/engineering-backlog.md) and
 [execution boundary](docs/execution-boundary.md).
