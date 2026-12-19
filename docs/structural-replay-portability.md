@@ -32,3 +32,17 @@ of [`git merge-tree --write-tree --name-only -z --no-messages`](https://git-scm.
 It does not compare Git's human-readable messages or the transient merge-tree
 object ID. Behavior remains unknown. Witness schema v1 is unchanged and does
 not record the producer Git version; the experiment records versions separately.
+
+## Cross-platform CI experiment
+
+The [Structural replay portability workflow](../.github/workflows/structural-portability.yml)
+runs on pushes to the dedicated `feat/cross-platform-structural-replay` branch.
+Linux and macOS each build the same checked-out commit, log their platform and
+Git version, and publish five generated JSON witnesses. A fresh runner on
+each platform builds the CLI again and replays the five witnesses from the
+other platform. These are ten replays total when both jobs succeed.
+[Same-run artifacts](https://docs.github.com/en/actions/tutorials/store-and-share-data)
+carry only fixture JSON, not executable code or repositories.
+See the workflow job results for the tested runner images and Git versions;
+the workflow does not establish compatibility with every Linux or macOS
+distribution, Windows, or arbitrary repository histories.

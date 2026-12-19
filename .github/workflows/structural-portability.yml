@@ -1,0 +1,73 @@
+name: Structural replay portability
+
+on:
+  push:
+    branches: [feat/cross-platform-structural-replay]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: Generate on ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-latest
+          - platform: macos
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup default stable
+      - run: cargo build --locked
+      - name: Generate the five fixture witnesses
+        shell: bash
+        run: |
+          uname -sm
+          git --version
+          mkdir portability-witnesses
+          bash scripts/structural-witness-bundle.sh generate target/debug/mergewitness portability-witnesses
+      - uses: actions/upload-artifact@v4
+        with:
+          name: structural-${{ matrix.platform }}
+          path: portability-witnesses/*.json
+          if-no-files-found: error
+          retention-days: 7
+
+  replay:
+    name: Replay ${{ matrix.source }} on ${{ matrix.destination }}
+    needs: generate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - source: linux
+            destination: macos
+            runner: macos-latest
+          - source: macos
+            destination: linux
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup default stable
+      - run: cargo build --locked
+      - uses: actions/download-artifact@v4
+        with:
+          name: structural-${{ matrix.source }}
+          path: portability-witnesses
+      - name: Replay all five witnesses from the other runner
+        shell: bash
+        run: |
+          uname -sm
+          git --version
+          bash scripts/structural-witness-bundle.sh replay target/debug/mergewitness portability-witnesses
