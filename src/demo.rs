@@ -1,5 +1,8 @@
 //! A built-in deterministic model; this module never executes repository code.
-use crate::fixture_git::{self, GitEvidence};
+use crate::{
+    classification::{classify, Status},
+    fixture_git::{self, GitEvidence},
+};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, path::Path};
 
@@ -42,14 +45,6 @@ struct Worlds {
     left: Observation,
     right: Observation,
     merged: Observation,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Status {
-    ConfirmedSyntheticConflict,
-    PresentBeforeMerge,
-    NoMergedViolationObserved,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -106,16 +101,6 @@ fn observe(events: &[Event], policy: Policy) -> Observation {
     }
 }
 
-fn classify(worlds: &Worlds) -> Status {
-    if !worlds.merged.violates() {
-        Status::NoMergedViolationObserved
-    } else if worlds.base.violates() || worlds.left.violates() || worlds.right.violates() {
-        Status::PresentBeforeMerge
-    } else {
-        Status::ConfirmedSyntheticConflict
-    }
-}
-
 fn compare(events: Vec<Event>, policies: [Policy; 4], git: Option<GitEvidence>) -> Witness {
     let [base, left, right, merged] = policies.map(|p| observe(&events, p));
     let worlds = Worlds {
@@ -124,7 +109,9 @@ fn compare(events: Vec<Event>, policies: [Policy; 4], git: Option<GitEvidence>) 
         right,
         merged,
     };
-    let status = classify(&worlds);
+    let status = classify(
+        [&worlds.base, &worlds.left, &worlds.right, &worlds.merged].map(Observation::violates),
+    );
     let (schema_version, source) = if git.is_some() {
         (GIT_VERSION, GIT_SOURCE)
     } else {

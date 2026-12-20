@@ -311,3 +311,59 @@ fn structural_replay_refuses_bad_evidence_and_remains_separate_from_behavior() {
     assert_eq!(oversized.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&oversized.stderr).contains("larger than 64 KiB"));
 }
+
+#[test]
+fn checkout_evidence_round_trips_without_git_and_rejects_modified_data() {
+    let case = Case::new();
+    let run_without_git = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mergewitness"))
+            .current_dir(&case.0)
+            .env("PATH", &case.0)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let path = case.0.join("checkout.json");
+    let generated = run_without_git(&["demo-checkout", "--witness", "checkout.json"]);
+    assert!(generated.status.success(), "{generated:?}");
+    let bytes = fs::read(&path).unwrap();
+    let mut evidence: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(evidence["status"], "confirmed_synthetic_conflict");
+    assert_eq!(evidence["worlds"]["merged"]["total_cents"], -100);
+    let replay = run_without_git(&["replay-checkout", "checkout.json"]);
+    assert_eq!(replay.status.code(), Some(0), "{replay:?}");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&replay.stdout).unwrap(),
+        json!({"reproduced":true})
+    );
+    let overwrite = run_without_git(&["demo-checkout", "--witness", "checkout.json"]);
+    assert_eq!(overwrite.status.code(), Some(1));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(
+        case.run(&["replay", "checkout.json"]).status.code(),
+        Some(1)
+    );
+    assert_eq!(
+        case.run(&["replay-conflict", "checkout.json"])
+            .status
+            .code(),
+        Some(1)
+    );
+
+    evidence["worlds"]["merged"]["total_cents"] = json!(0);
+    fs::write(&path, serde_json::to_vec(&evidence).unwrap()).unwrap();
+    assert_eq!(
+        run_without_git(&["replay-checkout", "checkout.json"])
+            .status
+            .code(),
+        Some(2)
+    );
+    evidence["schema_version"] = json!(99);
+    fs::write(&path, serde_json::to_vec(&evidence).unwrap()).unwrap();
+    assert_eq!(
+        run_without_git(&["replay-checkout", "checkout.json"])
+            .status
+            .code(),
+        Some(1)
+    );
+}

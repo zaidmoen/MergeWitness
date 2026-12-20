@@ -61,6 +61,24 @@ and the observations. Replay rebuilds the same history and rejects an altered
 ID or observation. A clean merge still produces two dispatches in this fixture;
 this is not verification of a real application or arbitrary checkout.
 
+### Replay a checkout rule interaction
+
+```sh
+cargo run --locked -- demo-checkout --witness checkout.json
+cargo run --locked -- replay-checkout checkout.json
+```
+
+The fixture uses a 1,000-cent cart. The left variant adds a 600-cent
+campaign discount; the right variant adds a 500-cent loyalty discount.
+Each rule checks the original subtotal. BASE, LEFT and RIGHT have totals
+of 1,000, 400 and 500 cents respectively; MERGED totals −100 cents and
+violates the nonnegative-total invariant. The versioned JSON is replayed
+against the fixed compiled model, not interpreted as executable input.
+Replay returns 0 for reproduction, 2 for a mismatch and 1 for bad or
+unsupported evidence. This is a second synthetic model, not a real
+checkout, Git merge, payment, or security test. Warehouse and structural
+replay are unchanged.
+
 ### Inspect a conflicting merge
 
 With Git supporting [`merge-tree --write-tree`](https://git-scm.com/docs/git-merge-tree):

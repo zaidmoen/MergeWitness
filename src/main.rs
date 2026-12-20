@@ -1,3 +1,5 @@
+mod checkout;
+mod classification;
 mod demo;
 mod fixture_git;
 mod witness_io;
@@ -41,6 +43,13 @@ enum Operation {
         #[arg(long)]
         witness: Option<PathBuf>,
     },
+    /// Compare two synthetic checkout discount policies in four variants.
+    DemoCheckout {
+        #[arg(long)]
+        witness: Option<PathBuf>,
+    },
+    /// Reproduce the fixed checkout witness without running Git or app code.
+    ReplayCheckout { witness: PathBuf },
     /// Inspect a generated structural conflict without evaluating behavior.
     DemoConflict {
         #[arg(long, value_enum, default_value = "same-line")]
@@ -201,6 +210,17 @@ fn run(command: Operation) -> Result<(String, ExitCode)> {
                 witness_io::render(&witness_data, witness.as_deref())?,
                 ExitCode::SUCCESS,
             ));
+        }
+        Operation::DemoCheckout { witness } => {
+            return Ok((
+                witness_io::render(&checkout::demo(), witness.as_deref())?,
+                ExitCode::SUCCESS,
+            ));
+        }
+        Operation::ReplayCheckout { witness } => {
+            return Ok(witness_io::replay_result(checkout::read_and_replay(
+                &witness,
+            )?));
         }
         Operation::DemoConflict { case, witness } => {
             return Ok((
