@@ -1,3 +1,9 @@
+mod checkout;
+mod classification;
+mod demo;
+mod fixture_git;
+mod witness_io;
+
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use std::{
@@ -9,7 +15,7 @@ use std::{
 #[derive(Parser)]
 #[command(
     version,
-    about = "Inspect a candidate Git merge without executing branch code"
+    about = "Inspect Git history and replay synthetic merge evidence"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -29,6 +35,32 @@ enum Operation {
         #[arg(long)]
         right: String,
     },
+    /// Run the built-in warehouse fixture; do not execute arbitrary branch code.
+    Demo {
+        /// Generate and merge the built-in data-only Git fixture.
+        #[arg(long)]
+        git: bool,
+        #[arg(long)]
+        witness: Option<PathBuf>,
+    },
+    /// Compare two synthetic checkout discount policies in four variants.
+    DemoCheckout {
+        #[arg(long)]
+        witness: Option<PathBuf>,
+    },
+    /// Reproduce the fixed checkout witness without running Git or app code.
+    ReplayCheckout { witness: PathBuf },
+    /// Inspect a generated structural conflict without evaluating behavior.
+    DemoConflict {
+        #[arg(long, value_enum, default_value = "same-line")]
+        case: fixture_git::ConflictCase,
+        #[arg(long)]
+        witness: Option<PathBuf>,
+    },
+    /// Check a built-in structural report without running any behavioral model.
+    ReplayConflict { witness: PathBuf },
+    /// Check a built-in fixture witness against a deterministic rerun.
+    Replay { witness: PathBuf },
 }
 
 #[derive(Serialize)]
@@ -164,19 +196,57 @@ fn analyze(repo: &Path, base: Option<&str>, left: &str, right: &str) -> Result<R
     })
 }
 
+fn run(command: Operation) -> Result<(String, ExitCode)> {
+    let result = match command {
+        Operation::Analyze {
+            repo,
+            base,
+            left,
+            right,
+        } => serde_json::to_string_pretty(&analyze(&repo, base.as_deref(), &left, &right)?),
+        Operation::Demo { git, witness } => {
+            let witness_data = if git { demo::git_demo()? } else { demo::demo() };
+            return Ok((
+                witness_io::render(&witness_data, witness.as_deref())?,
+                ExitCode::SUCCESS,
+            ));
+        }
+        Operation::DemoCheckout { witness } => {
+            return Ok((
+                witness_io::render(&checkout::demo(), witness.as_deref())?,
+                ExitCode::SUCCESS,
+            ));
+        }
+        Operation::ReplayCheckout { witness } => {
+            return Ok(witness_io::replay_result(checkout::read_and_replay(
+                &witness,
+            )?));
+        }
+        Operation::DemoConflict { case, witness } => {
+            return Ok((
+                witness_io::render(&fixture_git::conflict_demo(case)?, witness.as_deref())?,
+                ExitCode::SUCCESS,
+            ));
+        }
+        Operation::ReplayConflict { witness } => {
+            return Ok(witness_io::replay_result(fixture_git::read_and_replay(
+                &witness,
+            )?));
+        }
+        Operation::Replay { witness } => {
+            return Ok(witness_io::replay_result(demo::read_and_replay(&witness)?));
+        }
+    };
+    result
+        .map(|body| (body, ExitCode::SUCCESS))
+        .map_err(|e| e.to_string())
+}
+
 fn main() -> ExitCode {
-    let Operation::Analyze {
-        repo,
-        base,
-        left,
-        right,
-    } = Cli::parse().command;
-    match analyze(&repo, base.as_deref(), &left, &right)
-        .and_then(|report| serde_json::to_string_pretty(&report).map_err(|e| e.to_string()))
-    {
-        Ok(report) => {
+    match run(Cli::parse().command) {
+        Ok((report, code)) => {
             println!("{report}");
-            ExitCode::SUCCESS
+            code
         }
         Err(e) => {
             eprintln!("mergewitness: {e}");

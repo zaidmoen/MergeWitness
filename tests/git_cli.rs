@@ -133,11 +133,36 @@ fn criss_cross_requires_an_explicit_base() {
     let left = f.git(&["rev-parse", "left"]);
     let right = f.git(&["rev-parse", "right"]);
     let tree = f.git(&["rev-parse", "base^{tree}"]);
-    let crossed_left = f.git(&["commit-tree", &tree, "-p", &left, "-p", &right, "-m", "left merge"]);
-    let crossed_right = f.git(&["commit-tree", &tree, "-p", &right, "-p", &left, "-m", "right merge"]);
+    let crossed_left = f.git(&[
+        "commit-tree",
+        &tree,
+        "-p",
+        &left,
+        "-p",
+        &right,
+        "-m",
+        "left merge",
+    ]);
+    let crossed_right = f.git(&[
+        "commit-tree",
+        &tree,
+        "-p",
+        &right,
+        "-p",
+        &left,
+        "-m",
+        "right merge",
+    ]);
     let result = f.analyze(&["--left", &crossed_left, "--right", &crossed_right]);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("multiple best merge bases"));
-    let with_base = f.report(&["--left", &crossed_left, "--right", &crossed_right, "--base", "base"]);
+    let with_base = f.report(&[
+        "--left",
+        &crossed_left,
+        "--right",
+        &crossed_right,
+        "--base",
+        "base",
+    ]);
     assert_eq!(with_base["base_source"], "explicit_ancestor");
 }
