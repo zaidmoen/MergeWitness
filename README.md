@@ -79,6 +79,20 @@ unsupported evidence. This is a second synthetic model, not a real
 checkout, Git merge, payment, or security test. Warehouse and structural
 replay are unchanged.
 
+### Check the built-in behavior corpus
+
+```sh
+cargo run --locked -- verify-builtins
+```
+
+The command reruns five fixed in-memory cases and prints a versioned JSON
+report with the expected and observed classification of each. It includes
+merge-only failures, a failure present before the merge, and controls with
+no observed merged violation. Exit 0 means expectations matched, not
+that every simulated version was free of defects. Exit 2 means a
+classification changed. This does not accept a repo or custom code;
+structural reports and witness replay remain separate commands.
+
 ### Inspect a conflicting merge
 
 With Git supporting [`merge-tree --write-tree`](https://git-scm.com/docs/git-merge-tree):

@@ -1,5 +1,6 @@
 mod checkout;
 mod classification;
+mod corpus;
 mod demo;
 mod fixture_git;
 mod witness_io;
@@ -24,6 +25,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Operation {
+    /// Check the fixed, in-memory behavioral regression cases and emit JSON.
+    VerifyBuiltins,
     /// Report structural evidence only; this does not verify behavior.
     Analyze {
         #[arg(long, default_value = ".")]
@@ -198,6 +201,10 @@ fn analyze(repo: &Path, base: Option<&str>, left: &str, right: &str) -> Result<R
 
 fn run(command: Operation) -> Result<(String, ExitCode)> {
     let result = match command {
+        Operation::VerifyBuiltins => {
+            let report = corpus::verify();
+            return Ok((witness_io::render(&report, None)?, report.exit_code()));
+        }
         Operation::Analyze {
             repo,
             base,

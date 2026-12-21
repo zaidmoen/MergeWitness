@@ -78,6 +78,10 @@ fn evaluate(subtotal_cents: u16) -> Witness {
     }
 }
 
+pub(crate) fn scenario_status(subtotal_cents: u16) -> Status {
+    evaluate(subtotal_cents).status
+}
+
 pub(crate) fn demo() -> Witness {
     evaluate(1000)
 }

@@ -367,3 +367,38 @@ fn checkout_evidence_round_trips_without_git_and_rejects_modified_data() {
         Some(1)
     );
 }
+
+#[test]
+fn built_in_corpus_reports_both_conflicts_and_controls_without_git() {
+    let case = Case::new();
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_mergewitness"))
+            .current_dir(&case.0)
+            .env("PATH", &case.0)
+            .arg("verify-builtins")
+            .output()
+            .unwrap()
+    };
+    let first = run();
+    assert_eq!(first.status.code(), Some(0), "{first:?}");
+    assert_eq!(first.stdout, run().stdout);
+    let report: Value = serde_json::from_slice(&first.stdout).unwrap();
+    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["scope"], "built_in_behavior_corpus");
+    assert_eq!(report["all_matched"], true);
+    let cases = report["cases"].as_array().unwrap();
+    let expected = [
+        ("warehouse-lost-reply-retry", "confirmed_synthetic_conflict"),
+        ("warehouse-single-send", "no_merged_violation_observed"),
+        ("warehouse-two-sends-before-merge", "present_before_merge"),
+        ("checkout-stacked-discounts", "confirmed_synthetic_conflict"),
+        ("checkout-exact-zero", "no_merged_violation_observed"),
+    ];
+    assert_eq!(cases.len(), expected.len());
+    for (case, (id, status)) in cases.iter().zip(expected) {
+        assert_eq!(case["id"], id);
+        assert_eq!(case["expected"], status);
+        assert_eq!(case["observed"], status);
+    }
+    assert!(fs::read_dir(&case.0).unwrap().next().is_none());
+}

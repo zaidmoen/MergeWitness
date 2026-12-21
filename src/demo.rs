@@ -143,6 +143,21 @@ fn demo_events() -> Vec<Event> {
     vec![Event::SendAndLoseReply, Event::RetryPending]
 }
 
+pub(crate) enum WarehouseScenario {
+    LostReplyRetry,
+    SingleSend,
+    TwoSends,
+}
+
+pub(crate) fn scenario_status(scenario: WarehouseScenario) -> Status {
+    let events = match scenario {
+        WarehouseScenario::LostReplyRetry => demo_events(),
+        WarehouseScenario::SingleSend => vec![Event::SendAndReceiveReply],
+        WarehouseScenario::TwoSends => vec![Event::SendAndReceiveReply; 2],
+    };
+    evaluate(events).status
+}
+
 pub(crate) fn demo() -> Witness {
     evaluate(demo_events())
 }
